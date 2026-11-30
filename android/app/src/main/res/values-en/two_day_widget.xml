@@ -1,1 +1,5 @@
-<resources><string name="two_day_widget_description">Today and tomorrow in two columns, with event color bars, independent scrolling and direct task completion.</string></resources>
+<resources>
+    <string name="two_day_widget_description">Today and tomorrow in two columns, with event color bars, independent scrolling, manual refresh and direct task completion.</string>
+    <string name="widget_refresh">Refresh widget</string>
+    <string name="widget_item_preview">Preview</string>
+</resources>

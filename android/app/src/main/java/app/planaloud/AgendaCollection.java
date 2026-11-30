@@ -22,10 +22,12 @@ public final class AgendaCollection extends RemoteViewsService {
             Data db=Data.get(c);
             List<Row> loaded=new ArrayList<>();
             try {
-                JSONArray current=db.dayTasks(today,false);
-                for(int i=0;i<current.length();i++)loaded.add(new Row(current.getJSONObject(i),false));
-                JSONArray upcoming=db.widgetSchedulePreviews(today);
-                for(int i=0;i<upcoming.length();i++)loaded.add(new Row(upcoming.getJSONObject(i),true));
+                synchronized(db){
+                    JSONArray current=db.dayTasks(today,false);
+                    for(int i=0;i<current.length();i++)loaded.add(new Row(current.getJSONObject(i),false));
+                    JSONArray upcoming=db.widgetSchedulePreviews(today);
+                    for(int i=0;i<upcoming.length();i++)loaded.add(new Row(upcoming.getJSONObject(i),true));
+                }
             } catch(Exception e){Diagnostics.record(c,"agenda-widget-rows",e);}
             rows=loaded;
         }
