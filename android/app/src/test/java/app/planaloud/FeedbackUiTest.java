@@ -64,6 +64,25 @@ public class FeedbackUiTest {
     @Test public void chatCanConfigureApprovalButOnlyWithValidSession()throws Exception{
         activity.prefs.edit().putString("assistant_session","ui-token").putLong("assistant_expiry",System.currentTimeMillis()+60000).commit();Bundle input=new Bundle();input.putString("session","ui-token");input.putString("json","{\"enabled\":false}");Bundle reply=AssistantPlugin.call(activity,"assistant_approval_settings",input);assertFalse(new JSONObject(reply.getString("json")).getBoolean("enabled"));input.putString("session","wrong");input.putString("json","{\"enabled\":true}");try{AssistantPlugin.call(activity,"assistant_approval_settings",input);fail("Invalid session accepted");}catch(SecurityException expected){}assertFalse(activity.prefs.getBoolean("assistant_auto_approve",true));
     }
+    @Test public void chatAttachmentButtonsOpenTheirPickersDirectly(){
+        Intent launch=new Intent().putExtra("dayflow_protocol",2).putExtra("dayflow_session","test");
+        try(ActivityController<app.planaloud.assistant.MainActivity> chat=
+                    Robolectric.buildActivity(app.planaloud.assistant.MainActivity.class,launch)){
+            shadowOf(chat.get()).setCallingPackage(activity.getPackageName());
+            chat.setup();
+            View root=chat.get().getWindow().getDecorView();
+            String[] labels={"添加图片","上传文件"}, types={"image/*","*/*"};
+            for(int i=0;i<labels.length;i++){
+                View button=described(root,labels[i]);
+                assertNotNull(button);
+                assertTrue(button.performClick());
+                Intent pick=shadowOf(chat.get()).getNextStartedActivityForResult().intent;
+                assertEquals(Intent.ACTION_OPEN_DOCUMENT,pick.getAction());
+                assertEquals(types[i],pick.getType());
+                assertTrue(pick.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE,false));
+            }
+        }
+    }
     @Test public void guideHasPracticeControlsWithLiveCompletionFeedback(){
         Onboarding.show(activity);layout();text(activity.getWindow().getDecorView(),"下一步").performClick();layout();assertNotNull(text(activity.getWindow().getDecorView(),"先动手试一试"));com.google.android.material.checkbox.MaterialCheckBox check=find(activity.getWindow().getDecorView(),com.google.android.material.checkbox.MaterialCheckBox.class);assertNotNull(check);check.setChecked(true);layout();assertNotNull(text(activity.getWindow().getDecorView(),"示例待办已完成 ✓ 再点一次可以恢复"));assertNotNull(text(activity.getWindow().getDecorView(),"跳过"));
     }

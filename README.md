@@ -1,12 +1,10 @@
-> 当前修复基于 Android 1.5.9 源码：单日组件改用原生圆角裁切，双日组件保持独立深色样式；课表专用流程已移除，统一使用按日期和时间的日程。已有课程记录继续保留。详见[功能说明](docs/功能说明.md)。
-
 # 序言 · Plan Aloud
 
 以 Android 为核心的离线日程、任务与笔记应用，配套 Windows 桌面挂件和可选的自托管同步服务。MIT 开源。
 
 **不注册、不联网、不部署服务器，也能使用本地核心功能。** AI、天气、同步和更新检查均为可选联网能力。
 
-**Android 1.5.10： [正式 APK](https://github.com/cniv14/PlanAloud/releases/download/v1.5.10/PlanAloud-android.apk)** · [正式发布](https://github.com/cniv14/PlanAloud/releases/tag/v1.5.10) · [版本说明](docs/Android-1.5.10.md)
+**Android 1.5.11** · [正式 APK](https://github.com/cniv14/PlanAloud/releases/download/v1.5.11/PlanAloud-android.apk) · [正式发布](https://github.com/cniv14/PlanAloud/releases/tag/v1.5.11) · [版本说明](docs/Android-1.5.11.md)
 
 1.5.2 使用新的正式签名，不能覆盖旧版安装，请先导出备份。修复底栏高亮、闪烁和左右滑动，新增可跳过的首次使用引导；移除本地语音，默认 DeepSeek ASR。正式包进行代码和资源裁剪，Debug 包单独发布。
 

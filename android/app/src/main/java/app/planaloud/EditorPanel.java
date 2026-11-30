@@ -11,14 +11,14 @@ import java.time.format.DateTimeFormatter;
 /** Full-page editor. Dates use native calendar/time controls rather than ISO text fields. */
 public final class EditorPanel {
     private final MainActivity a;private final JSONObject source;
-    private final TextInputEditText title,content,location,hint;private final PlanningFields planning;
+    private final TextInputEditText title,content,location,hint,widgetPreviewDays;private final PlanningFields planning;
     private final MaterialSwitch scheduled,reminder;private final Spinner repeat;
     private Spinner timeMode,reminderMode;private TextInputEditText duration,offsets;private PlanOptions options;private LocalDateTime start,end;private String kind;private LinearLayout scheduleGroup;
     public EditorPanel(MainActivity activity,JSONObject record){a=activity;source=record;kind=record.optString("kind","event");if(kind.equals("course"))kind="event";if(kind.equals("inbox")){String proposed=record.optString("proposed_kind","event");kind=java.util.Arrays.asList("event","task","project").contains(proposed)?proposed:"event";}
         LinearLayout form=a.fullPage("inbox".equals(kind)?"确认这条通知":"编辑事项",a::home);
         title=Ui.field(a,form,"标题",record.optString("title"),false);title.setId(R.id.editor_title);
         ChipGroup types=new ChipGroup(a);types.setSingleSelection(true);types.setSelectionRequired(true);String[] names={"日程","待办","笔记","长任务"},values={"event","task","note","project"};
-        for(int i=0;i<names.length;i++){String value=values[i];Chip chip=new Chip(a);chip.setText(names[i]);chip.setCheckable(true);chip.setChecked(value.equals(kind)||("inbox".equals(kind)&&i==0));chip.setOnClickListener(v->{if("note".equals(value)){try{a.edit(draft().put("kind","note"));}catch(JSONException e){a.message(e.getMessage());}return;}kind=value;if(scheduleGroup!=null)scheduleGroup.setVisibility(kind.equals("note")?View.GONE:View.VISIBLE);});types.addView(chip);}if(kind.equals("inbox"))kind="event";form.addView(types);
+        for(int i=0;i<names.length;i++){String value=values[i];Chip chip=new Chip(a);chip.setText(names[i]);chip.setCheckable(true);chip.setChecked(value.equals(kind)||("inbox".equals(kind)&&i==0));chip.setOnClickListener(v->{if("note".equals(value)){try{a.edit(draft().put("kind","note"));}catch(JSONException e){a.message(e.getMessage());}return;}kind=value;updatePreviewVisibility();});types.addView(chip);}if(kind.equals("inbox"))kind="event";form.addView(types);
         planning=new PlanningFields(a,form,record);
         content=Ui.field(a,form,"正文 / 备注",record.optString("content"),true);scheduleGroup=Ui.column(a);form.addView(scheduleGroup);
         start=record.optString("start_at").isEmpty()?LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0):LocalDateTime.parse(record.optString("start_at"));end=record.optString("end_at").isEmpty()?start.plusHours(1):LocalDateTime.parse(record.optString("end_at"));
@@ -27,12 +27,28 @@ public final class EditorPanel {
         hint=Ui.field(a,scheduleGroup,"大概什么时候？例如下周、发芽后",record.optString("time_hint"),false);
         scheduled.setOnCheckedChangeListener((b,on)->{timing.setVisibility(on?View.VISIBLE:View.GONE);((View)hint.getParent().getParent()).setVisibility(on?View.GONE:View.VISIBLE);});timing.setVisibility(scheduled.isChecked()?View.VISIBLE:View.GONE);if(scheduled.isChecked())((View)hint.getParent().getParent()).setVisibility(View.GONE);
         location=Ui.field(a,scheduleGroup,"地点（选填）",record.optString("location"),false);
+        widgetPreviewDays=Ui.field(a,scheduleGroup,"小组件提前预览天数（0 为关闭）",
+                record.optString(Data.WIDGET_PREVIEW_DAYS,""),false);
+        widgetPreviewDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        updatePreviewVisibility();
         reminder=new MaterialSwitch(a);reminder.setText("开启日程提醒");reminder.setChecked(record.optBoolean("reminder"));scheduleGroup.addView(reminder);LinearLayout reminderDetails=Ui.column(a);scheduleGroup.addView(reminderDetails);offsets=Ui.field(a,reminderDetails,"提前 N 分钟提醒（0为准时，可填 10,60）",record.optString("reminder_offsets",Integer.toString(record.optInt("remind_minutes",10))),false);reminderMode=TaskTypes.spinner(a,reminderDetails,"提醒方式",java.util.Arrays.asList("通知推送","闹钟响铃","通知 + 闹钟"));reminderMode.setSelection(record.optString("reminder_mode").equals("alarm")?1:record.optString("reminder_mode").equals("both")?2:0);reminderDetails.addView(Ui.button(a,"通知与精确闹钟权限",false,()->AlarmSound.permissions(a)));
         reminderDetails.setVisibility(reminder.isChecked()?View.VISIBLE:View.GONE);reminder.setOnCheckedChangeListener((v,on)->reminderDetails.setVisibility(on?View.VISIBLE:View.GONE));
         scheduleGroup.addView(Ui.text(a,"重复",13,true));repeat=new Spinner(a);repeat.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,new String[]{"不重复","每天","每周（可选择星期）","每月同日"}));String[] rules={"","daily","weekly","monthly"};for(int i=0;i<rules.length;i++)if(rules[i].equals(record.optString("recurrence",record.optString("repeat"))))repeat.setSelection(i);scheduleGroup.addView(repeat);scheduleGroup.setVisibility(kind.equals("note")?View.GONE:View.VISIBLE);
         LinearLayout advanced=Ui.column(a);boolean expanded=kind.equals("project")||!record.optString("type_id").isEmpty()||!record.optString("parent_id").isEmpty();advanced.setVisibility(expanded?View.VISIBLE:View.GONE);scheduleGroup.addView(Ui.button(a,"更多选项 · 分类、项目与重复日期",false,()->advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));scheduleGroup.addView(advanced);options=new PlanOptions(a,advanced,record);options.repeatVisibility(repeat.getSelectedItemPosition()==2);repeat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int position,long id){options.repeatVisibility(position==2);}});
         if(!record.optString("series_id").isEmpty())form.addView(Ui.button(a,"编辑整个重复系列",false,()->{try{JSONObject series=Data.get(a).find(record.getString("series_id"));if(series!=null)a.edit(series);}catch(Exception e){a.message(e.getMessage());}}));
         CaptureSources.entry(a,form,source,this::draft);form.addView(Ui.button(a,source.optString("kind").equals("inbox")?"已核验，加入日程":"保存事项",true,this::save));
+    }
+    private void updatePreviewVisibility() {
+        ((View)widgetPreviewDays.getParent().getParent()).setVisibility(kind.equals("event")?View.VISIBLE:View.GONE);
+    }
+    private int previewDays() throws JSONException {
+        String value=widgetPreviewDays.getText().toString().trim();
+        if(value.isEmpty())return 0;
+        try {
+            int days=Integer.parseInt(value);
+            if(days>=0&&days<=Data.MAX_WIDGET_PREVIEW_DAYS)return days;
+        } catch(NumberFormatException ignored) {}
+        throw new JSONException("小组件提前预览天数请填写 0–"+Data.MAX_WIDGET_PREVIEW_DAYS);
     }
     private void updateLabels(TextView one,TextView two){DateTimeFormatter f=DateTimeFormatter.ofPattern("M月d日 EEE HH:mm",java.util.Locale.CHINA);one.setText("开始  "+start.format(f));two.setText("结束  "+end.format(f));}
     private void pickTime(boolean ending,TextView one,TextView two){
@@ -44,7 +60,10 @@ public final class EditorPanel {
         LinearLayout page=a.fullPage("选择时分",this::restore);page.addView(Ui.text(a,date.toString(),20,true));LinearLayout row=Ui.row(a);NumberPicker hour=new NumberPicker(a),minute=new NumberPicker(a);hour.setMinValue(0);hour.setMaxValue(23);hour.setValue(initial.getHour());minute.setMinValue(0);minute.setMaxValue(59);minute.setValue(initial.getMinute());hour.setContentDescription("小时");minute.setContentDescription("分钟");row.addView(hour,new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.text(a,":",24,true));row.addView(minute,new LinearLayout.LayoutParams(0,-2,1));page.addView(row);
         page.addView(Ui.button(a,"确定时间",true,()->{LocalDateTime picked=date.atTime(hour.getValue(),minute.getValue());if(ending)end=picked;else{long length=Math.max(1,Duration.between(start,end).toMinutes());start=picked;end=picked.plusMinutes(length);}restore();}));
     }
-    private JSONObject snapshot()throws JSONException{if(scheduled.isChecked()&&timeMode.getSelectedItemPosition()==1){try{long minutes=Long.parseLong(duration.getText().toString().trim());if(minutes<1||minutes>525600)throw new Exception();end=start.plusMinutes(minutes);}catch(Exception e){throw new JSONException("持续时间请填写1–525600分钟");}}JSONObject r=new JSONObject(source.toString());r.put("title",title.getText().toString().trim()).put("kind",kind).put("content",content.getText().toString()).put("location",location.getText().toString()).put("time_hint",hint.getText().toString()).put("start_at",scheduled.isChecked()?start.toString():"").put("end_at",scheduled.isChecked()&&timeMode.getSelectedItemPosition()!=0?end.toString():"").put("reminder",reminder.isChecked()).put("remind_minutes",10).put("repeat",new String[]{"","daily","weekly","monthly"}[repeat.getSelectedItemPosition()]);planning.apply(r);if(options!=null)options.apply(r);r.put("time_mode",new String[]{"start","duration","end"}[timeMode.getSelectedItemPosition()]).put("reminder_offsets",offsets.getText().toString().trim()).put("reminder_mode",new String[]{"notification","alarm","both"}[reminderMode.getSelectedItemPosition()]);if(!r.optString("kind").equals("inbox"))r.put("confirmation_status","confirmed");r.put("repeat","").put("recurrence",r.optString("series_id").isEmpty()?new String[]{"","daily","weekly","monthly"}[repeat.getSelectedItemPosition()]:"");return r;}
+    private JSONObject snapshot()throws JSONException{if(scheduled.isChecked()&&timeMode.getSelectedItemPosition()==1){try{long minutes=Long.parseLong(duration.getText().toString().trim());if(minutes<1||minutes>525600)throw new Exception();end=start.plusMinutes(minutes);}catch(Exception e){throw new JSONException("持续时间请填写1–525600分钟");}}JSONObject r=new JSONObject(source.toString());r.put("title",title.getText().toString().trim()).put("kind",kind).put("content",content.getText().toString()).put("location",location.getText().toString()).put("time_hint",hint.getText().toString()).put("start_at",scheduled.isChecked()?start.toString():"").put("end_at",scheduled.isChecked()&&timeMode.getSelectedItemPosition()!=0?end.toString():"").put("reminder",reminder.isChecked()).put("remind_minutes",10).put("repeat",new String[]{"","daily","weekly","monthly"}[repeat.getSelectedItemPosition()]);planning.apply(r);if(options!=null)options.apply(r);r.put("time_mode",new String[]{"start","duration","end"}[timeMode.getSelectedItemPosition()]).put("reminder_offsets",offsets.getText().toString().trim()).put("reminder_mode",new String[]{"notification","alarm","both"}[reminderMode.getSelectedItemPosition()]);if(!r.optString("kind").equals("inbox"))r.put("confirmation_status","confirmed");r.put("repeat","").put("recurrence",r.optString("series_id").isEmpty()?new String[]{"","daily","weekly","monthly"}[repeat.getSelectedItemPosition()]:"");if(kind.equals("event")||r.has(Data.WIDGET_PREVIEW_DAYS)){
+        int days=kind.equals("event")?previewDays():0;
+        if(days>0||r.has(Data.WIDGET_PREVIEW_DAYS))r.put(Data.WIDGET_PREVIEW_DAYS,days);
+    }return r;}
     public String originalType(){return source.optString("type_id");}
     public JSONObject draft(){try{return snapshot();}catch(JSONException e){return source;}}
     private void restore(){a.edit(draft());}

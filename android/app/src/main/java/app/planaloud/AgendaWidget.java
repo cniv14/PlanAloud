@@ -25,6 +25,11 @@ public final class AgendaWidget extends AppWidgetProvider {
         Context c=context.getApplicationContext();if(!queued.compareAndSet(false,true))return;
         worker.execute(()->{queued.set(false);AppWidgetManager m=AppWidgetManager.getInstance(c);update(c,m,m.getAppWidgetIds(new ComponentName(c,AgendaWidget.class)));TwoDayWidget.update(c,m,m.getAppWidgetIds(new ComponentName(c,TwoDayWidget.class)));schedule(c,m);});
     }
+    static PendingIntent refreshIntent(Context context, Class<? extends AppWidgetProvider> provider, int widgetId) {
+        Intent update = new Intent(context, provider).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, new int[]{widgetId});
+        return PendingIntent.getBroadcast(context, widgetId, update, PendingIntent.FLAG_IMMUTABLE);
+    }
     private static PendingIntent open(Context c,JSONObject r,boolean quick){
         String id=r==null?"":r.optString("id");Intent i=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if(r!=null)i.putExtra("record_id",id).putExtra("series_id",r.optString("series_id")).putExtra("occurrence_date",r.optString("occurrence_date"));
@@ -57,6 +62,8 @@ public final class AgendaWidget extends AppWidgetProvider {
                 v.setTextViewText(R.id.widget_date,today.format(DateTimeFormatter.ofPattern("M月d日 EEE",Locale.CHINA)));v.setTextColor(R.id.widget_date,ink);
                 v.setTextViewText(R.id.widget_weather,weather.isEmpty()?"今日待办 · 上下滑动":weather);v.setTextColor(R.id.widget_weather,muted);
                 v.setTextColor(R.id.widget_empty,muted);v.setTextColor(R.id.widget_add,accent);v.setTextColor(R.id.widget_inbox,ink);
+                v.setTextColor(R.id.widget_refresh,ink);
+                v.setOnClickPendingIntent(R.id.widget_refresh,refreshIntent(c,AgendaWidget.class,id));
                 v.setViewVisibility(R.id.widget_inbox,notice==null?View.GONE:View.VISIBLE);if(notice!=null){v.setTextViewText(R.id.widget_inbox,"收集箱 "+count+" 条 · "+notice.optString("title"));v.setOnClickPendingIntent(R.id.widget_inbox,open(c,notice,false));}
                 v.setOnClickPendingIntent(R.id.widget_add,open(c,null,true));v.setOnClickPendingIntent(R.id.widget_header,open(c,null,false));v.setOnClickPendingIntent(R.id.widget_empty,open(c,null,true));
                 manager.updateAppWidget(id,v);manager.notifyAppWidgetViewDataChanged(id,container);

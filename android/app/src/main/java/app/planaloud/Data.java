@@ -11,6 +11,8 @@ import java.util.*;
 
 /** Local database is authoritative. No account or network is needed. */
 public final class Data extends SQLiteOpenHelper {
+    static final String WIDGET_PREVIEW_DAYS = "widget_preview_days";
+    static final int MAX_WIDGET_PREVIEW_DAYS = 365;
     private static Data instance;
     public static synchronized Data get(Context c) {
         if (instance == null) instance = new Data(c.getApplicationContext());
@@ -191,15 +193,36 @@ public final class Data extends SQLiteOpenHelper {
     }
     public synchronized JSONArray range(LocalDate from,LocalDate to,boolean courses)throws JSONException{return calendarRows(from,to,courses,false);}
     private JSONArray calendarRows(LocalDate from,LocalDate to,boolean courses,boolean includeDone)throws JSONException{
-        List<JSONObject> output=new ArrayList<>();String kinds=courses?"kind='course'":"kind IN ('task','event','course','project')";
+        return calendarRows(from,to,courses,includeDone,false);
+    }
+    synchronized JSONArray widgetSchedulePreviews(LocalDate today) throws JSONException {
+        return calendarRows(today.plusDays(1),today.plusDays(MAX_WIDGET_PREVIEW_DAYS+1L),false,false,true);
+    }
+    private static int widgetPreviewDays(JSONObject record) {
+        return Math.max(0,Math.min(MAX_WIDGET_PREVIEW_DAYS,record.optInt(WIDGET_PREVIEW_DAYS)));
+    }
+    private JSONArray calendarRows(LocalDate from,LocalDate to,boolean courses,boolean includeDone,boolean widgetPreviews)throws JSONException{
+        List<JSONObject> output=new ArrayList<>();
+        String kinds=courses?"kind='course'":"kind IN ('task','event','course','project')";
+        if(widgetPreviews)kinds="kind IN ('event','course') AND completed='' AND preview GLOB '*\""+WIDGET_PREVIEW_DAYS+"\":[1-9]*'";
         String sql="SELECT preview AS body FROM records WHERE deleted=0 AND "+kinds+" AND recurrence='' AND ((start_at<>'' AND end_at<>'' AND start_at<? AND end_at>?) OR (start_at<>'' AND end_at='' AND start_at<? AND start_at>=?) OR (start_at='' AND due_date>=? AND due_date<?)) ORDER BY start_at LIMIT 500";
         try(Cursor cursor=getReadableDatabase().rawQuery(sql,new String[]{to.atStartOfDay().toString(),from.atStartOfDay().toString(),to.atStartOfDay().toString(),from.atStartOfDay().toString(),from.toString(),to.toString()})){
             while(cursor.moveToNext()){JSONObject r=new JSONObject(cursor.getString(0));if(!r.optString("series_id").isEmpty()){JSONObject template=find(r.optString("series_id"));if(template!=null&&(template.optBoolean("deleted")||PlanTime.cancelled(template)||!template.optString("completed").isEmpty()))continue;}if(!PlanTime.cancelled(r)&&(includeDone||r.optString("completed").isEmpty()))output.add(r);}
         }
         try(Cursor cursor=getReadableDatabase().rawQuery("SELECT preview AS body FROM records WHERE deleted=0 AND "+kinds+" AND recurrence<>'' ORDER BY start_at LIMIT 500",null)){
-            while(cursor.moveToNext()&&output.size()<1000){JSONObject series=new JSONObject(cursor.getString(0));Recurrences.expand(this,series,from,to,output,1000);}
+            while(cursor.moveToNext()&&output.size()<1000){
+                JSONObject series=new JSONObject(cursor.getString(0));
+                LocalDate end=widgetPreviews?from.plusDays(widgetPreviewDays(series)):to;
+                if(!widgetPreviews||end.isAfter(from))Recurrences.expand(this,series,from,end,output,1000);
+            }
         }
         output.removeIf(r->PlanTime.cancelled(r)||(!includeDone&&!r.optString("completed").isEmpty()));
+        if(widgetPreviews)output.removeIf(r->{
+            LocalDateTime start=PlanTime.start(r);
+            return start==null||start.toLocalDate().isBefore(from)
+                    ||!start.toLocalDate().isBefore(from.plusDays(widgetPreviewDays(r)))
+                    ||r.optBoolean("archived")||"waiting".equals(r.optString("activation"));
+        });
         output.sort(Comparator.comparing(PlanTime::start).thenComparing(r->r.optString("title")));
         JSONArray rows=new JSONArray();for(JSONObject r:output)rows.put(r);return rows;
     }
